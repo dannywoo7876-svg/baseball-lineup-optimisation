@@ -66,7 +66,7 @@ These are planned extensions, not completed results.
 
 ## Development and references
 
-Seongbin Woo defined the research scope, ran guided SQLite queries and exported the data, and executed the initial Python model in Spyder, reproducing the results. AI assistance was used for SQL guidance, Python implementation and documentation. Independent code review and further development are ongoing.
+Defined the research scope, ran guided SQLite queries and exported the data, and executed the initial Python model in Spyder, reproducing the results. AI assistance was used for SQL guidance, Python implementation and documentation. Independent code review and further development are ongoing.
 
 Conceptual reading: [Joel Sokol, An Intuitive Markov Chain Lesson From Baseball (2004), author materials](https://www2.isye.gatech.edu/~jsokol/markovball/). This implementation is an illustrative model, not a verified reproduction of the author's transition rules. [Retrosheet field definitions](https://www.retrosheet.org/downloads/csvcontents.html).
 
