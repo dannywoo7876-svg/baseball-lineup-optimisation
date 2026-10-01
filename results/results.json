@@ -1,0 +1,21 @@
+{
+  "evaluated": 137,
+  "baseline": 4.279879614045042,
+  "best_tested": 4.3066583305116435,
+  "improvement": 0.026778716466601793,
+  "best_order": [
+    "Bo Bichette",
+    "Vladimir Guerrero",
+    "George Springer",
+    "Daulton Varsho",
+    "Alejandro Kirk",
+    "Addison Barger",
+    "Ernie Clement",
+    "Nathan Lukes",
+    "Myles Straw"
+  ],
+  "max_numerical_tail_bound": 4.7056244648679366e-11,
+  "pa_steps": 90,
+  "checks": "passed",
+  "global_optimum_claim": false
+}
