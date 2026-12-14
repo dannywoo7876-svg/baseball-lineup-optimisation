@@ -1,74 +1,42 @@
-# Baseball Lineup Optimisation
+# Markov Chain Models of Baseball Scoring
 
-**BSc research project — early prototype, in progress.**
+**Towards batting-order optimisation — BSc Third Year Project, King's College London (in progress).**
 
-How does the batting order of a fixed set of nine players affect expected runs over nine offensive innings? This project combines SQLite data preparation with a simplified Python Markov reward model. It compares expected runs, not win probabilities.
+How does the batting order of a fixed set of nine players affect expected runs? The approach is to model a half-inning as an absorbing Markov chain, compute expected runs exactly by first-step recursion, and check the results by simulation. The mathematics is tested on simple examples first and then applied to baseball step by step.
 
-## Initial results
+## Progress
 
-| Measure | Result |
-|---|---:|
-| Orders evaluated | 137 |
-| Historical baseline expected runs | 4.27988 |
-| Best tested expected runs | 4.30666 |
-| Modelled increase | 0.02678 runs (0.626%) |
+| Stage | Status |
+|---|---|
+| 1. Foundations: Markov chains, coin game, half-inning model with one average batter | Done — [`foundations/`](foundations/) |
+| 2. Nine-batter model: state (bases, outs, lineup slot), innings linked through the next leadoff batter | Next |
+| 3. Data: choose the team and players, estimate each player's outcome probabilities from Retrosheet | Next |
+| 4. Real-data results: nine-inning expected runs for a given batting order, checked by simulation | Planned |
+| 5. Batting-order comparison and uncertainty | Planned |
 
-The best tested order swaps George Springer into third and Daulton Varsho into fourth. Other positions remain unchanged. This is **not a global optimum**: only 137 of 362,880 permutations were evaluated. The difference is model-dependent, not a measured increase in actual game scoring. No significance claim is made.
+## What has been shown so far
 
-## Data and SQL workflow
+- **Two ways to model the same game.** A coin game (gambler's ruin) was written with the coin alone as the chain (Model 1) and with the money in the state as an absorbing chain (Model 2). Model 1 is solved exactly by first-step recursion, $t_x = 1 + \tfrac12 t_{x-1} + \tfrac12 t_{x+1}$, giving $t_x = x(\ell - x)$; Model 2 is solved by the fundamental matrix $N = (I - Q)^{-1}$. Collecting the recursion over all states gives $(I - Q)\,t = \mathbf{1}$, so the two are the same calculation, and the quantity conditioned on in the recursion is the Markov state.
+- **Recursion applied to baseball.** With state (bases, outs), expected runs satisfy $v_x = r_x + \sum_e p(e)\, v_{\phi(x,e)}$. With one average batter (practice probabilities):
 
-Source: [Retrosheet team CSV downloads](https://www.retrosheet.org/downloads/csvteams.html), team-season `2025TOR`.
+| Quantity | Exact (recursion) | Simulation |
+|---|---:|---:|
+| Expected runs per half-inning | 0.399 | 0.397 (s.e. 0.003) |
+| Expected runs per nine innings | 3.592 | 3.604 (s.e. 0.020) |
+| Plate appearances per half-inning | 4.412 | 4.411 |
 
-1. Start with 5,426 rows in batting.csv (including opponents and postseason).
-2. Filter TOR, regular season, stattype=value, dates 20250327–20250928: 2,481 player-game records across 162 games. Records include zero-PA players.
-3. Group by player, sum season statistics, and check player-ID uniqueness before joining names from allplayers.csv.
-4. Select 10 candidates with at least 250 PA (an exploratory eligibility threshold, not a precision guarantee).
-5. Choose the earliest qualifying actual starting lineup: SEA202505100, 10 May 2025. All nine starters meet the threshold.
+The agreement checks the code against the model, not the model against real baseball. Full results, the run expectancy matrix and notes are in [`foundations/`](foundations/).
 
-Season totals use full-season information: this is a retrospective comparison, not a forecast made on 10 May. The raw game metadata was checked separately and all 162 games used a DH.
+## Repository
 
-The included `data/TOR_2025_baseline_lineup.csv` is the user's SQLite export and is the model's direct input. It was independently reconciled against the final SQL query on the source data. Original raw files are not bundled.
+| Path | Content |
+|---|---|
+| `foundations/` | Current work: code, results and notes for stage 1 |
+| `sql/`, `data/` | SQLite queries on Retrosheet 2025 TOR data and the exported lineup file (to be revisited in stage 3) |
+| `src/trial.py`, `results/` | Earlier exploratory prototype (October 2026), kept for record only |
+| `docs/development-history.md` | Development log |
 
-## Run
-
-Requires Python with NumPy. From the repository root:
-
-```bash
-python -m pip install -r requirements.txt
-python src/trial.py
-```
-
-Alternatively, open src/trial.py in Spyder and run the file. File paths resolve relative to the repository, regardless of working directory. The script prints a summary and regenerates results/comparison.csv and results/results.json.
-
-To reproduce the SQL export, download and extract 2025TOR from Retrosheet, import batting.csv and allplayers.csv into SQLite as tables batting and allplayers (first row contains column names), run sql/baseline_lineup.sql, and export the result with headers to data/TOR_2025_baseline_lineup.csv. sql/exploration.sql preserves the guided exploratory queries. Confirm player IDs are unique in allplayers before joining.
-
-## Model
-
-State: cumulative outs (0–26), occupied bases, and next batter. Absorb at 27 outs. Clear bases after every third out and carry the batting order across innings. Nine full offensive innings; no substitutions, extra innings or walk-offs.
-
-Events are OUT, BB, single, double, triple and HR. Probabilities use denominator AB+BB; OUT=(AB-H)/(AB+BB). HBP, sacrifices and interference are excluded. Reaching on error is treated as an out. Intentional walks remain included in BB. No steals or double plays. Each player has fixed probabilities across lineup positions and situations.
-
-On singles/doubles/triples, every runner advances exactly one/two/three bases. Walks advance forced runners only. Outs cause no advancement. Home runs score all runners plus the batter.
-
-The algorithm propagates state probabilities and sums expected transition rewards; it is not Monte Carlo simulation. The search includes the baseline, all 36 single pair swaps and 100 unique random permutations with seed 20261001.
-
-Checks cover probability mass conservation, forced walks, grand slams, an all-out team, and an identical HR/out team with known analytic expectation. The remaining numerical tail contributes less than 1e-10 expected runs. This numerical bound does not measure model or parameter uncertainty. No empirical calibration or independent Monte Carlo check has yet been performed.
-
-## Planned work
-
-- Estimate runner-advancement probabilities using league-wide play-by-play data.
-- Test sensitivity to simplified event rules, including HBP and double plays.
-- Repeat on additional player sets and teams.
-- Broaden the order search and quantify parameter uncertainty.
-- Independently validate expectations using simulation.
-
-These are planned extensions, not completed results.
-
-## Development and references
-
-Defined the research scope, ran guided SQLite queries and exported the data, and executed the initial Python model in Spyder, reproducing the results. AI assistance was used for SQL guidance, Python implementation and documentation. Independent code review and further development are ongoing.
-
-Conceptual reading: [Joel Sokol, An Intuitive Markov Chain Lesson From Baseball (2004), author materials](https://www2.isye.gatech.edu/~jsokol/markovball/). This implementation is an illustrative model, not a verified reproduction of the author's transition rules. [Retrosheet field definitions](https://www.retrosheet.org/downloads/csvcontents.html).
+**Earlier prototype (October 2026).** An exploratory, AI-written script compared 137 batting orders for one 2025 Toronto lineup. It is not part of the current results and is kept only as a record; details are in `docs/development-history.md`.
 
 ## Retrosheet attribution
 

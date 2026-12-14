@@ -1,0 +1,665 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{booktabs,array}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black}
+\linespread{1.15}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\titleformat{\section}{\sffamily\Large\bfseries\color{blue!45!black}}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\sffamily\large\bfseries}{\thesubsection}{0.6em}{}
+
+\newtcolorbox{key}[1][Key point]{colback=blue!4,colframe=blue!45!black,fonttitle=\sffamily\bfseries,title=#1,boxrule=0.6pt,arc=2pt}
+\newtcolorbox{warn}[1][Note]{colback=orange!6,colframe=orange!70!black,fonttitle=\sffamily\bfseries,title=#1,boxrule=0.6pt,arc=2pt}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\eset}{\varnothing}
+
+\begin{document}
+\begin{center}
+{\sffamily\LARGE\bfseries Foundations: Markov Chains, a Coin Game\\[2pt] and a Half-Inning Baseball Model}\\[8pt]
+{\sffamily\large BSc Third Year Project, King's College London --- Notes 1}\\[6pt]
+Seongbin Woo $\cdot$ December 2026
+\end{center}
+
+\section*{Overview}
+
+These notes test the mathematics on simple examples before applying it to baseball.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Section & Content & Question \\
+\midrule
+1 & Markov chain basics & states, transitions, distributions, stationarity, absorption \\
+2 & Coin game: set-up, $T$, $t_x$, $h_x$ & what do we want to compute? \\
+3 & Recursion (first-step analysis) & how do we compute it exactly? \\
+4 & Model 1 vs Model 2 & which method do we use? \\
+5 & Choosing the state & when does the recursion hold? \\
+6 & Baseball half-inning & the same method applied to baseball \\
+7 & Code and results & does the recursion match simulation? nine innings? \\
+8--9 & Caveats and next steps & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================
+\section{Markov chain basics}
+
+\subsection{Framework}
+\begin{itemize}[nosep]
+\item State space $\mathcal{X}$; the state at time $n$ is $X_n \in \mathcal{X}$.
+\item Initial distribution $p_{\text{init}}(x) := P(X_0 = x)$.
+\item Transition probabilities $W_{xy} := P(X_n = y \mid X_{n-1} = x)$. Row $x$ = current state, column $y$ = next state; each row sums to 1.
+\item If $W$ does not depend on $n$ the chain is \textbf{time-homogeneous}; otherwise we write $W_{xy}(n)$ and the chain is \textbf{time-inhomogeneous}.
+\item Path probability (a product of one-step probabilities, by the Markov property):
+\[
+P(X_0 = x_0, \dots, X_m = x_m) = p_{\text{init}}(x_0)\, W_{x_0x_1} \cdots W_{x_{m-1}x_m}.
+\]
+\item A stopping time $T$ and a function of the path $g(X_0,\dots,X_T)$, with expectation $\E[g]$.
+\item The matrix $W$ has size (number of states) $\times$ (number of states).
+\end{itemize}
+
+\subsection{How the distribution evolves}
+Conditioning on the current state (law of total probability),
+\[
+P(X_{n+1} = j) = \sum_i P(X_n = i)\, W_{ij}, \qquad \text{i.e. as row vectors } \mu_{n+1} = \mu_n W, \quad \mu_m = \mu_0 W^m .
+\]
+Here $i$ is the case we condition on (the current state, summed over) and $j$ is the outcome we want (the next state, fixed). Equivalently,
+\[
+p(x; m) = P(X_m = x) = \sum_y (W^m)_{yx}\, p_{\text{init}}(y),
+\]
+where $(W^m)_{yx}$ is the probability of being at $x$ after $m$ steps starting from $y$ (the brackets matter: this is not $W_{yx}$ to the power $m$).
+
+\textbf{Example: rock--paper--scissors with dependence on the previous round.} States $\{A, B\}$ = winner of the previous round,
+\[
+W = \begin{pmatrix} 0.6 & 0.4 \\ 0.45 & 0.55 \end{pmatrix}.
+\]
+If A won the first round, $\mu_0 = (1, 0)$, $\mu_1 = (0.6, 0.4)$ and $\mu_2 = (0.54, 0.46)$, the first row of $W^2$. This equals the sum over the four paths A$\to$A$\to$A, A$\to$A$\to$B, A$\to$B$\to$A, A$\to$B$\to$B. Multiplying a row vector by $W$ is the law of total probability, and the Markov property means $W$ is all we need.
+
+\subsection{Stationary distribution}
+\[
+\pi_y = \sum_x \pi_x W_{xy}, \qquad \sum_y \pi_y = 1 \qquad (\pi W = \pi).
+\]
+Meaning: \textbf{if the current distribution is $\pi$, it is still $\pi$ one step later.} The normalisation fixes $\pi$ as a probability distribution (without it, $(9, 8)$ would also solve the equation).
+\begin{itemize}[nosep]
+\item Rock--paper--scissors: $0.4\,\pi_A = 0.45\,\pi_B$ (flow out of A = flow into A), so $\pi = (\tfrac{9}{17}, \tfrac{8}{17})$.
+\item \textbf{Finite + strongly connected} (every state can reach every other) $\Rightarrow$ a stationary distribution \textbf{exists and is unique}.
+\item \textbf{+ aperiodic} $\Rightarrow$ $\mu_m \to \pi$ from any start. Counterexample: $W = \begin{pmatrix} 0 & 1 \\ 1 & 0 \end{pmatrix}$ has $\pi = (\tfrac12, \tfrac12)$, but $(1,0) \to (0,1) \to (1,0) \to \cdots$ does not converge.
+\item Rock--paper--scissors is aperiodic since $W_{AA} > 0$. The speed of convergence is set by the second eigenvalue $1 - a - b = 0.6 - 0.45 = 0.15$: $\mu_m = \pi + 0.15^m \cdot c\,(1, -1)$, so the two rows of $W^5$ are already almost equal.
+\end{itemize}
+
+\subsection{Absorbing chains}
+An absorbing state is one that is never left ($W_{xx} = 1$). Ordering transient states first and absorbing states last,
+\[
+W = \begin{pmatrix} Q & R \\ 0 & I \end{pmatrix},\qquad Q: \text{transient} \to \text{transient}, \quad R: \text{transient} \to \text{absorbing}.
+\]
+\begin{itemize}[nosep]
+\item An absorbing chain is not strongly connected, and its stationary distributions put all mass on absorbing states, so they say little. We study the following quantities instead.
+\item Probability leaks into the absorbing states, so $Q^n \to 0$ and the \textbf{fundamental matrix} is
+\[
+N = I + Q + Q^2 + \cdots = (I - Q)^{-1}.
+\]
+\item $N(i, j)$ = expected number of visits to $j$ before absorption, starting from $i$.
+\item $t = N\mathbf{1}$: expected number of steps, since each visit costs one step. $\mathbf{1} = (1, \dots, 1)^\top$ gives each state a reward of 1.
+\item $B = NR$: probability of ending in each absorbing state.
+\item Replacing $\mathbf{1}$ by a reward $r$ per state gives $v = Nr$ (a Markov reward model). Expected runs in baseball are of this form.
+\end{itemize}
+\textbf{Example: ``win by two'' ($p = 0.55$).} State = A's lead $-2,\dots,2$, absorbing at $\pm2$. Then $\det(I - Q) = 0.505$, $t_0 = 3.96$ rounds and $P(\text{A wins}) = 0.599$. Grouping rounds in pairs, the game ends in a pair with probability $0.55^2 + 0.45^2 = 0.505$, so $t_0 = 2/0.505$ and $P = 0.3025/0.505$, in agreement.
+
+\subsection{Time-inhomogeneity and enlarging the state}
+In baseball the rules stay the same but the probabilities change with the batter. With state (outs, bases) only, $W$ depends on $n$ ($\mu_{n+1} = \mu_n W_n$). \textbf{Adding the lineup slot to the state} makes the next step depend only on the current state again, so the chain is time-homogeneous. General principle: if the current state does not determine the future, add the missing information to the state.
+
+%=====================================================
+\section{The coin game: set-up}
+
+\subsection{The game}
+Players A and B each start with \pounds10. A fair coin is tossed:
+\begin{itemize}[nosep]
+\item heads (H): B pays A \pounds1;
+\item tails (T): A pays B \pounds1.
+\end{itemize}
+The game ends when one player is ruined (has \pounds0).
+
+\subsection{Model 1: the chain is the coin only}
+\begin{itemize}[nosep]
+\item Chain: coin outcomes $X_1, X_2, \dots \in \{H, T\}$, independent, $P(X_n = H) = p = \tfrac12$.
+\item A's money is computed from the path:
+\[
+A_n = A_0 + \sum_{m=1}^{n} \left(\delta_{X_m,H} - \delta_{X_m,T}\right), \qquad A_0 = x .
+\]
+$\delta_{X_m,H}$ is 1 if the $m$-th toss is heads and 0 otherwise, so $\delta_{X_m,H} - \delta_{X_m,T}$ is A's change in round $m$ ($+1$ or $-1$). Hence $A_n = 10 + (\#\text{heads}) - (\#\text{tails})$.
+\end{itemize}
+
+\subsection{$\ell$: total money}
+$\ell$ is a script lower-case $l$. Here $\ell = 10 + 10 = 20$. When A has $\ell$, B has 0 and is ruined. Writing $\ell$ rather than 20 lets the same formulas cover any total.
+
+\subsection{$T$: number of tosses until the game ends}
+\[
+T = \min\{\, n \ge 0 : A_n \in \{0, \ell\} \,\}
+\]
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Piece & Meaning \\
+\midrule
+$A_n \in \{0,\ell\}$ & A has 0 (A ruined) or $\ell$ (B ruined): the game is over \\
+$\{\, n \ge 0 : \cdots \}$ & the set of all times at which the game is over \\
+$\min$ & the smallest such time, i.e. the first time the game is over \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Small example: \pounds2 each ($\ell = 4$, $A_0 = 2$).}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Tosses & A's money $A_0, A_1, \dots$ & $T$ \\
+\midrule
+H, H & $2 \to 3 \to 4$ & 2 \\
+T, T & $2 \to 1 \to 0$ & 2 \\
+H, T, H, H & $2 \to 3 \to 2 \to 3 \to 4$ & 4 \\
+T, H, T, T & $2 \to 1 \to 2 \to 1 \to 0$ & 4 \\
+T, H, H, T, T, T & $2 \to 1 \to 2 \to 3 \to 2 \to 1 \to 0$ & 6 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}[nosep]
+\item $T$ differs from path to path, so $T$ is a \textbf{random variable}.
+\item The path determines $T$, so $T$ is a \textbf{function of the path}.
+\item $n \ge 0$ because if $A_0 \in \{0, \ell\}$ the game is over before any toss, $T = 0$.
+\item In the real game ($\ell = 20$, $A_0 = 10$) the smallest possible $T$ is 10 (ten heads or ten tails in a row), since the money changes by 1 per toss.
+\end{itemize}
+
+\subsection{Target quantities $t_x$ and $h_x$}
+\[
+t_x := \E[T \mid A_0 = x] \quad (\text{expected number of tosses when A starts with \pounds}x),
+\]
+\[
+h_x := P(A_T = \ell \mid A_0 = x) \quad (\text{probability that A wins when A starts with \pounds}x).
+\]
+\begin{itemize}[nosep]
+\item The subscript $x$ is the \textbf{starting money}, not the size of the game $\ell$.
+\item $A_T$ is A's money when the game ends, so it is 0 or $\ell$; $A_T = \ell$ means A wins.
+\item Boundary values: $t_0 = t_\ell = 0$ (a finished game needs no tosses), $h_0 = 0$, $h_\ell = 1$.
+\end{itemize}
+
+\begin{key}[Functions of the path and their expectations]
+$g$ maps one path (the full record of one game) to a number; it is not a matrix.
+\[
+\E[g] = \sum_{\text{paths}} P(\text{path})\, g(\text{path}), \qquad P(x_0,\dots,x_m) = p_{\text{init}}(x_0)\, W_{x_0x_1}\cdots W_{x_{m-1}x_m}.
+\]
+With $g = T$, $\E[g]$ is the expected length; with $g = \mathbf{1}\{A_T = \ell\}$ (1 if A wins, 0 otherwise), $\E[g]$ is the probability that A wins. A probability is an expectation, so $t_x$ and $h_x$ can be found by the same method.
+\end{key}
+
+\textbf{The game ends with probability 1.} Split the tosses into blocks of $\ell$. Each block is all heads with probability $(\tfrac12)^\ell > 0$, which ends the game from any position. Blocks are independent, so
+\[
+P(T > k\ell) \le \bigl(1 - (\tfrac12)^\ell\bigr)^k \longrightarrow 0 .
+\]
+Hence the game ends almost surely and $\E[T] < \infty$, so the quantities we want exist.
+
+%=====================================================
+\section{Recursion (first-step analysis)}
+
+\subsection{Why counting paths directly is hard}
+Summing path probabilities directly gives
+\[
+P(\text{A wins}) = \sum_n |\mathcal{W}_n| \left(\tfrac12\right)^n, \qquad \mathcal{W}_n = \{\, \text{toss sequences that first reach \pounds}\ell\text{ at toss } n\,\}.
+\]
+This is correct, but there are infinitely many terms ($n = 10, 12, 14, \dots$), and the condition ``has not reached 0 or $\ell$ before'' makes $|\mathcal{W}_n|$ hard to count. For example $P(T=10) = 2/2^{10}$, $P(T=11) = 0$ (the game cannot end after an odd number of tosses) and $P(T=12) = 20/2^{12}$.
+
+\begin{warn}[Grouping tosses in pairs only works in a special case]
+For $\ell = 4$, $A_0 = 2$, group tosses in pairs: HH or TT (probability $\tfrac12$) ends the game, while HT or TH returns exactly to \pounds2. So the expected number of pairs is $1/\tfrac12 = 2$ and $t_2 = 2 \times 2 = 4$.
+In general an unfinished block does not return to the start: for $\ell = 8$, $A_0 = 4$, the block HHHT leaves A with \pounds6. A general method (the recursion) is needed.
+\end{warn}
+
+\subsection{Setting up the recursion in a small case: $t_1$ with $\ell = 4$}
+A starts with \pounds1 and the first coin is tossed.
+\begin{itemize}[nosep]
+\item \textbf{Tails (probability $\tfrac12$):} A has \pounds0 and the game is over. Total tosses $= 1 = 1 + t_0$.
+\item \textbf{Heads (probability $\tfrac12$):} A has \pounds2. Future tosses are \textbf{independent} of the past and \textbf{identically distributed}, so the rest of the game is \textbf{the same as a new game started from \pounds2}. Its expected length is $t_2$, so the expected total is $1 + t_2$.
+\end{itemize}
+Weighting the two cases by their probabilities (law of total expectation),
+\[
+t_1 = \tfrac12(1 + t_0) + \tfrac12(1 + t_2) = 1 + \tfrac12 t_0 + \tfrac12 t_2 .
+\]
+The $+1$ is the first toss, which happens in either case.
+
+\subsection{Solving the case $\ell = 4$}
+\[
+t_1 = 1 + \tfrac12 t_0 + \tfrac12 t_2, \qquad t_2 = 1 + \tfrac12 t_1 + \tfrac12 t_3, \qquad t_3 = 1 + \tfrac12 t_2 + \tfrac12 t_4, \qquad t_0 = t_4 = 0 .
+\]
+By symmetry $t_1 = t_3$. The second equation gives $t_2 = 1 + t_1$; substituting into the first, $t_1 = 1 + \tfrac12(1 + t_1)$, so $t_1 = 3$:
+\[
+t_1 = 3, \qquad t_2 = 4, \qquad t_3 = 3 .
+\]
+($t_2 = 4$ agrees with the pair-grouping argument.)
+
+\subsection{General case $\ell = 20$}
+The same argument for every $x = 1, \dots, \ell - 1$ gives
+\[
+\boxed{\, t_x = 1 + \tfrac12\, t_{x-1} + \tfrac12\, t_{x+1}, \qquad t_0 = t_\ell = 0 \,}
+\]
+19 unknowns and 19 equations, with the same structure as $\ell = 4$.
+
+\begin{key}[Why the recursion holds]
+After the first toss, A has $x+1$ or $x-1$. Because future tosses are independent of the past and identically distributed, the rest of the game is a new game starting from that amount. So the expected remaining length is $t_{x+1}$ or $t_{x-1}$, and we add 1 for the first toss. For this to work, the quantity we condition on (here the money $x$) must completely determine the rest of the game.
+\end{key}
+
+\subsection{Recursion for the winning probability $h_x$}
+With $\ell = 4$ and A starting with \pounds1: tails leaves \pounds0, a loss ($h_0 = 0$); heads gives a new game from \pounds2 ($h_2$). So
+\[
+h_1 = \tfrac12 h_0 + \tfrac12 h_2 .
+\]
+Similarly $h_2 = \tfrac12 h_1 + \tfrac12 h_3$ and $h_3 = \tfrac12 h_2 + \tfrac12 h_4$. With $h_0 = 0$, $h_4 = 1$: $h_1 = \tfrac14$, $h_2 = \tfrac12$, $h_3 = \tfrac34$. In general
+\[
+\boxed{\, h_x = \tfrac12\, h_{x-1} + \tfrac12\, h_{x+1}, \qquad h_0 = 0, \; h_\ell = 1 \,}
+\]
+\textbf{Why there is no $+1$:} $t_x$ accumulates 1 per toss, whereas $h_x$ only records whether A wins at the end.
+
+\subsection{Solving the recursions}
+\textbf{$h_x$ is linear.} Rearranging, $h_{x+1} - h_x = h_x - h_{x-1}$. All neighbouring differences equal some $d$, so $h_x = h_0 + xd = xd$, and $h_\ell = 1$ gives $d = 1/\ell$:
+\[
+h_x = \frac{x}{\ell}, \qquad h_{10} = \tfrac12 \;(\ell = 20).
+\]
+
+\textbf{$t_x$ is quadratic.}
+\begin{enumerate}[nosep]
+\item Multiply by 2 and rearrange: $t_{x+1} - t_x = (t_x - t_{x-1}) - 2$.
+\item Let $d_x := t_x - t_{x-1}$. Then $d_{x+1} = d_x - 2$: the difference falls by 2 at each step.
+(Check: for $\ell = 4$, $t = (0,3,4,3,0)$ and the differences are $3, 1, -1, -3$.)
+\item Hence $d_k = d_1 - 2(k-1)$.
+\item Summing the differences from $t_0 = 0$:
+$t_x = \sum_{k=1}^{x} \bigl(d_1 - 2(k-1)\bigr) = x d_1 - 2\cdot\frac{(x-1)x}{2} = x d_1 - x(x-1)$.
+\item $t_\ell = 0$ gives $\ell d_1 = \ell(\ell-1)$, so $d_1 = \ell - 1$.
+\item $t_x = x(\ell-1) - x(x-1) = x(\ell - x)$.
+\end{enumerate}
+\[
+t_x = x(\ell - x), \qquad t_{10} = 100 \;(\ell = 20).
+\]
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & Expected length $t_x$ & P(A wins) $h_x$ \\
+\midrule
+Definition & $\E[T \mid A_0 = x]$ & $P(A_T = \ell \mid A_0 = x)$ \\
+Recursion & $t_x = 1 + \tfrac12 t_{x-1} + \tfrac12 t_{x+1}$ & $h_x = \tfrac12 h_{x-1} + \tfrac12 h_{x+1}$ \\
+Boundary & $t_0 = t_\ell = 0$ & $h_0 = 0,\; h_\ell = 1$ \\
+Solution & $x(\ell - x)$ & $x/\ell$ \\
+Our game ($x=10$, $\ell=20$) & 100 & $\tfrac12$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Checking by simulation}
+Model 1 can be simulated directly: toss the coin, update the money by $\pm1$, stop at 0 or 20. By the law of large numbers the average over $M$ games approaches $\E[g]$, with standard error about $\mathrm{sd}(g)/\sqrt{M}$.
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & $\E[T_A]$ & $P(\text{A wins})$ \\
+\midrule
+Simulation (100,000 games, \texttt{coin\_model1.py}) & 99.89 (s.e.\ 0.26) & 0.5013 (s.e.\ 0.0016) \\
+Recursion & 100.00 & 0.5000 \\
+Formula $x(\ell-x)$, $x/\ell$ & 100.00 & 0.5000 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The path counts also agree (100,000 games): $P(T=10)$ simulated 0.00190 vs exact 0.00195, $P(T=11) = 0$, $P(T=12)$ 0.00476 vs 0.00488.
+
+\textbf{Limits of simulation.} If each player starts with \pounds$a$, the expected length grows like $a^2$ and so does the standard deviation of $T$ (roughly $0.82\,a^2$). The error only falls like $1/\sqrt{M}$, so halving it needs four times as many games. The recursion gives the exact value.
+
+%=====================================================
+\section{The coin game: Model 1 vs Model 2, and which method to use}
+
+The same game can be written with two different state spaces.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.2cm}p{5.2cm}p{6.2cm}@{}}
+\toprule
+ & Model 1: coin only & Model 2: coin + money \\
+\midrule
+State space & $\{H, T\}$ (2 states) & $\bigl(\{H,T\}\times\{1,\dots,19\}\bigr) \cup \{\eset_0, \eset_{20}\}$ (40 states) \\
+$p_{\text{init}}$ & $\tfrac12, \tfrac12$ ($A_0 = 10$ kept separately) & $p_{\text{init}}(H,10) = p_{\text{init}}(T,10) = \tfrac12$ \\
+$W$ & $2 \times 2$, all entries $\tfrac12$ & $40\times40$, two entries $\tfrac12$ per row, $W_{\eset\eset} = 1$ \\
+A's money $A_n$ & computed from the path & second component of the state \\
+Stopping time $T_A$ & computed from the path & first hitting time of $\{\eset_0, \eset_{20}\}$ \\
+Path probability & every sequence has $(\tfrac12)^{m+1}$ & same formula; paths that break the rules get 0 \\
+Strongly connected & yes & no (absorbing) \\
+Stationary distribution & unique, $(\tfrac12,\tfrac12)$ --- says only that the coin is fair & not unique (mixtures of absorbing states) \\
+Computing expectations & sum over paths $\sum_n |\mathcal{W}_n|(\tfrac12)^n$ (infinite) or simulation & $N = (I-Q)^{-1}$, $t = N\mathbf{1}$, $h = NR$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}[nosep]
+\item Model 2 has two end states, $\eset_0$ (A ruined) and $\eset_{20}$ (B ruined): with a single end state we could not tell who won. \textbf{The question determines the state space.}
+\item In Model 2 the rows for $(H,a)$ and $(T,a)$ are identical, so for a fair coin the money alone is a sufficient state ($21\times21$).
+\item Model 2 is still \textbf{time-homogeneous}: the rules are the same every round. The money is the situation of the game, not time.
+\end{itemize}
+
+\subsection{Which method to use}
+A first impression is that Model 1 cannot give exact answers because the sum over paths is infinite, so Model 2 is needed. In fact \textbf{Model 1 can be solved directly by recursion}: treat the starting money $x$ as a \textbf{starting condition} and condition on the first toss,
+\[
+t_x = 1 + \tfrac12 t_{x-1} + \tfrac12 t_{x+1}, \qquad h_x = \tfrac12 h_{x-1} + \tfrac12 h_{x+1},
+\]
+which gives the answers without the $40 \times 40$ matrix (Section 3).
+
+\begin{key}[The exact relationship]
+Collecting the recursion over all states gives $(I - Q)\,t = \mathbf{1}$, i.e.\ $t = N\mathbf{1}$. So the recursion and Model 2's $N$ are \textbf{the same calculation}; the recursion just avoids building the matrix.
+
+Moreover, the quantity we condition on in the recursion (the money $x$ in the coin game; the bases and outs in baseball) is exactly the information that determines the rest of the game, i.e.\ the Markov state. The approach used here is therefore:
+\begin{itemize}[nosep]
+\item \textbf{Simulation}: as in Model 1, draw outcomes (coin tosses, plate-appearance results) one at a time and compute along the path.
+\item \textbf{Exact values}: condition on the state that determines the rest of the game and solve the recursion (the same answer as Model 2's $N$).
+\end{itemize}
+We compute with the recursion instead of the matrix, but keep the principle of choosing the state.
+\end{key}
+
+\textbf{Code results (coin game).}
+\begin{itemize}[nosep]
+\item \texttt{coin\_model1.py}: simulation of 100,000 games (seed 1) gives $\E[T_A] \approx 99.89$ (s.e.\ 0.26, $z \approx -0.43$) and $P(\text{A wins}) \approx 0.5013$ (s.e.\ 0.0016, $z \approx 0.80$). Iterating the recursion gives exactly 100 and 0.5, and matches $x(\ell-x)$ and $x/\ell$ for every $x$. There is no evidence at the 5\% level of a difference between simulation and the exact values. (With 10,000 games the estimate was 101.57, $z \approx 1.89$, close to the boundary, which is why 100,000 games are used.)
+\item \texttt{coin\_model2.py} (40-state absorbing chain, $N = (I-Q)^{-1}$): exactly $\E[T_A] = 100$ and $P(\text{A wins}) = 0.5$, and for every starting amount $a$ the values equal the recursion solutions $a(20-a)$ and $a/20$ (the last coin outcome $c$ does not affect the answer).
+\end{itemize}
+
+%=====================================================
+\section{Choosing the state}
+
+\begin{key}[Rule]
+The recursion holds when \textbf{the quantity we condition on completely determines the rest of the game}. That quantity is the state.
+\end{key}
+
+\textbf{When rounds are dependent.} Suppose A's chance of winning a round depends on the previous round (e.g.\ 0.6 after a win, 0.45 after a loss). Then two positions with \pounds5 can have different futures depending on the last result, so the money alone is not enough and the last result $c$ must be included:
+\[
+h_{(c,x)} = P(\text{A wins} \mid \text{A has } x,\ \text{last round won by } c).
+\]
+This is the state space $\{H,T\} \times \{1,\dots,19\}$ of Model 2. For a fair coin $c$ is unnecessary, but with dependence it is essential. When dependence appears, \textbf{enlarge the state} to make the process Markov again.
+
+\textbf{Relation to Model 2.} Putting the money into the state gives an absorbing chain (Model 2), solved by $N = (I-Q)^{-1}$. Collecting the recursion over all states gives $(I - Q)\,t = \mathbf{1}$, i.e.\ $t = N\mathbf{1}$, and the winning probability is $h = N R_{\cdot,\eset_{20}}$. It is the same calculation; by hand the recursion is simpler.
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Problem & Quantity to condition on (state) \\
+\midrule
+Fair coin: length, winner & money $x$ \\
+Game depending on the previous round & (last result $c$, money $x$) \\
+Baseball: inning length (plate appearances) & outs \\
+Baseball: expected runs & (bases $b$, outs $o$) \\
+Baseball: nine different batters & (bases, outs, lineup slot $k$) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================
+\section{A baseball half-inning}
+
+\subsection{Assumptions}
+\begin{itemize}[nosep]
+\item Every batter is the same ``average batter'', and plate-appearance outcomes are independent.
+\item Outcomes $e \in \{\text{OUT}, \text{BB}, 1B, 2B, 3B, \text{HR}\}$ with probabilities $p(e)$ (practice values, to be replaced by estimates from 2025 TOR data):
+\end{itemize}
+\begin{center}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+$e$ & OUT & BB & 1B & 2B & 3B & HR & Total \\
+\midrule
+$p(e)$ & 0.680 & 0.090 & 0.150 & 0.045 & 0.004 & 0.031 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}[nosep]
+\item Outcome probabilities do not depend on the base--out state. Double plays, sacrifice flies and stolen bases are not modelled.
+\item Correspondence with the coin game: coin toss $\to$ plate-appearance outcome; money $\pm1$ $\to$ the transition rule $\phi$; stopping at 0 or 20 $\to$ stopping at 3 outs.
+\end{itemize}
+
+\subsection{Inning length: only the outs matter}
+Let $q = P(\text{OUT})$ and $t_x := \E[\text{remaining plate appearances in the half-inning} \mid x \text{ outs}]$, $x \in \{0,1,2,3\}$.
+
+Condition on the next plate appearance:
+\begin{itemize}[nosep]
+\item \textbf{Out (probability $q$):} there are now $x+1$ outs, and the rest is a new half-inning from $x+1$ outs $\to$ $t_{x+1}$.
+\item \textbf{Not out (probability $1-q$):} still $x$ outs. The runners do not affect the length, so the rest is a new half-inning from $x$ outs $\to$ $t_x$.
+\item Either way, this plate appearance counts 1.
+\end{itemize}
+\[
+t_x = 1 + q\, t_{x+1} + (1-q)\, t_x, \qquad x = 0,1,2, \qquad t_3 = 0 .
+\]
+Collecting $t_x$ gives $q\,t_x = 1 + q\,t_{x+1}$, i.e.\ $t_x = \tfrac1q + t_{x+1}$ (on average $1/q$ plate appearances per out). Working back from $t_3 = 0$:
+\[
+t_2 = \tfrac1q, \qquad t_1 = \tfrac2q, \qquad t_0 = \tfrac3q \approx 4.41 \;(q = 0.68).
+\]
+This is per \textbf{half-inning} (one team batting until 3 outs). Nine innings for one team (27 outs) take $27/q \approx 39.7$ plate appearances.
+
+\begin{warn}[Difference from the coin game]
+In the coin game the money always changes, so only $t_{x\pm1}$ appear. In baseball the number of outs can stay the same, so $t_x$ appears on both sides (an arrow from a state back to itself). Moving it to one side solves the equation.
+\end{warn}
+
+\subsection{The state for expected runs: $(b, o)$}
+Expected runs depend on the runners (two outs with bases empty vs two outs with bases loaded), so
+\[
+b = (b_1, b_2, b_3) \in \{0,1\}^3 \;(b_i = 1 \text{ if there is a runner on base } i), \qquad x = (b, o), \; o \in \{0,1,2\}.
+\]
+There are $8 \times 3 = 24$ transient states and one absorbing state (3 outs), 25 in total. The half-inning ends at the stopping time $T = \min\{t \ge 0 : O_t = 3\}$.
+$b'$ must be a \textbf{vector}, not the \textbf{number} of runners: a runner on first and a runner on third lead to different scoring on the next plate appearance.
+
+\subsection{Transition rule $\phi(b, o, e) = (b', o', \text{runs})$}
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+$e$ & New bases $b'$ & New outs $o'$ & Runs on this play \\
+\midrule
+OUT & $b$ (unchanged) & $o+1$ & 0 \\
+BB & $(1,\ \max(b_1,b_2),\ \max(b_1 b_2,\ b_3))$ & $o$ & 1 only if bases loaded \\
+1B & $(1, b_1, b_2)$ & $o$ & $b_3$ \\
+2B & $(0, 1, b_1)$ & $o$ & $b_2 + b_3$ \\
+3B & $(0, 0, 1)$ & $o$ & $b_1 + b_2 + b_3$ \\
+HR & $(0, 0, 0)$ & $o$ & $b_1 + b_2 + b_3 + 1$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+If $o' = 3$ the half-inning ends (absorbing state). In this simple model no run scores on the play that makes the third out.
+
+\textbf{On a walk, runners advance only when forced.}
+\begin{itemize}[nosep]
+\item First base: the batter goes there, so always 1.
+\item Second base: occupied if there was already a runner on second ($b_2$) or the runner on first is forced up ($b_1$) $\to$ $\max(b_1, b_2)$ (``or'' = max).
+\item Third base: occupied if there was a runner on third ($b_3$) or the runner on second is forced up $\to$ $\max(b_1 b_2,\ b_3)$. The runner on second is forced only if \textbf{second is occupied ($b_2=1$) and first is occupied ($b_1=1$)}, hence the product $b_1 b_2$ (``and'' = product).
+\item The walk rule differs from the single rule $(1, b_1, b_2)$. For example, a walk with a runner on third only gives $(1,0,1)$ and no run; the single rule would wrongly score the runner from third.
+\end{itemize}
+
+\begin{key}[Check: people are conserved]
+Each plate appearance adds one batter, and every person either stays on base, scores, or is out:
+\[
+\text{runs} = \bigl(|b| + 1\bigr) - |b'| - (o' - o), \qquad |b| = b_1 + b_2 + b_3 \;(\texttt{sum(b)} \text{ in the code}).
+\]
+\end{key}
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Example & State $(b, o)$, outcome & Result $(b', o', \text{runs})$ & Check \\
+\midrule
+(a) & 1st \& 3rd, 1 out, 1B & $((1,1,0), 1, 1)$ & $3 - 2 - 0 = 1$ \\
+(b) & loaded, 2 outs, BB & $((1,1,1), 2, 1)$ & $4 - 3 - 0 = 1$ \\
+(c) & 2nd, 0 outs, 2B & $((0,1,0), 0, 1)$ & $2 - 1 - 0 = 1$ \\
+(d) & 1st, 2 outs, OUT & $o' = 3$ $\to$ inning over, 0 runs & \\
+(e) & 1st \& 2nd, 0 outs, BB & $((1,1,1), 0, 0)$ & $3 - 3 - 0 = 0$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+All five examples are checked by the \texttt{phi} function in the code.
+
+\subsection{$p(e)$ and $\text{runs}(x, e)$}
+\begin{itemize}[nosep]
+\item $p(e)$: the \textbf{probability} of outcome $e$. It comes from data (count of the outcome $\div$ plate appearances), like $P(H) = \tfrac12$ for the coin.
+\item $\text{runs}(x, e)$: the runs scored on this play when outcome $e$ occurs in state $x$. It is \textbf{determined} by $\phi$, not random, like ``heads means $+1$'' for the coin.
+\item The transition matrix is built from the same two ingredients: $W_{xy} = \sum_{e:\ \phi(x,e) = y} p(e)$.
+\end{itemize}
+
+\subsection{Expected runs on this plate appearance, $r_x$}
+\[
+r_x = \sum_e p(e)\, \text{runs}(x, e).
+\]
+\begin{center}
+\begin{tabular}{@{}lccccc|c@{}}
+\toprule
+State & BB & 1B & 2B & 3B & HR & $r_x$ \\
+\midrule
+Loaded, 2 outs & $0.090\times1$ & $0.150\times1$ & $0.045\times2$ & $0.004\times3$ & $0.031\times4$ & 0.466 \\
+1st \& 3rd, 1 out & 0 & $0.150\times1$ & $0.045\times1$ & $0.004\times2$ & $0.031\times3$ & 0.296 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Expected runs to the end of the half-inning, $v_x$}
+Condition on the next plate appearance. If outcome $e$ occurs, $\text{runs}(x,e)$ score now and the rest is a new half-inning from $\phi(x,e)$:
+\[
+\boxed{\, v_x = \sum_e p(e)\Bigl[\text{runs}(x,e) + v_{\phi(x,e)}\Bigr] = r_x + \sum_e p(e)\, v_{\phi(x,e)}, \qquad v_{\text{3 outs}} = 0 \,}
+\]
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & Inning length $t_x$ & Expected runs $v_x$ \\
+\midrule
+State $x$ & outs (3 states) & (bases, outs) (24 states) \\
+Added per plate appearance & 1 & $r_x$ \\
+Recursion & $t_x = 1 + \sum_e p(e)\, t_{\text{next}}$ & $v_x = r_x + \sum_e p(e)\, v_{\text{next}}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+The structure is the same with $r_x$ in place of 1 ($t = N\mathbf{1}$ $\to$ $v = Nr$). There are 24 unknowns, and some outcomes return to the same state (a walk with the bases loaded leaves them loaded), so $v_x$ appears on both sides. The code therefore solves the system by \textbf{applying the recursion repeatedly} until it stops changing.
+
+%=====================================================
+\section{Implementation and results (\texttt{simple\_baseball\_game.py})}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+PART & What it does & Mathematics \\
+\midrule
+1 & outcome probabilities \texttt{p} & $p(e)$ \\
+2 & transition rule \texttt{phi} & $\phi(b,o,e) = (b', o', \text{runs})$ \\
+3 & tests on the hand-worked examples (a)--(e) & \\
+4 & the 24 transient states \texttt{states} & $\{0,1\}^3 \times \{0,1,2\}$ \\
+5 & expected runs on this plate appearance \texttt{r(b, o)} & $r_x = \sum_e p(e)\,\text{runs}(x,e)$ \\
+6 & repeated recursion $\to$ \texttt{v} & $v_x = r_x + \sum_e p(e)\, v_{\phi(x,e)}$ \\
+7 & simulation of 100,000 half-innings & check of PART 6 \\
+8 & simulation of 20,000 nine-inning games & $9\,v_{(\eset,0)}$, run distribution \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{PART 5: $r_x$ does not depend on outs}
+The only outcome that changes the outs is OUT, which scores 0. The runs from every other outcome depend only on the bases $b$. Hence $r_{(b,0)} = r_{(b,1)} = r_{(b,2)}$ (loaded: 0.466; 1st \& 3rd: 0.296; bases empty: 0.031, the home-run probability). Sacrifice flies or double plays would change this.
+
+\subsection{PART 6: run expectancy matrix}
+Applying the recursion repeatedly, the largest change falls below $10^{-12}$ after 31 sweeps, and the code stops there.
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Bases & 0 outs & 1 out & 2 outs \\
+\midrule
+empty & 0.399 & 0.218 & 0.086 \\
+3rd & 0.984 & 0.661 & 0.339 \\
+2nd & 0.792 & 0.485 & 0.219 \\
+2nd \& 3rd & 1.393 & 0.939 & 0.477 \\
+1st & 0.700 & 0.407 & 0.170 \\
+1st \& 3rd & 1.300 & 0.861 & 0.429 \\
+1st \& 2nd & 1.159 & 0.722 & 0.327 \\
+loaded & 1.844 & 1.260 & 0.647 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Each entry is $v_x$, the expected runs from that situation to the end of the half-inning. Unlike $r_x$, $v_x$ decreases with outs (fewer plate appearances remain).
+
+\subsection{PART 7: checking with half-inning simulation}
+\begin{center}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & Simulation & Exact & $z$ \\
+\midrule
+Runs per half-inning & 0.39715 (s.e.\ 0.0030) & $v_{(\eset,0)} = 0.39908$ & $-0.65$ \\
+PA per half-inning & 4.41098 & $3/q = 4.41176$ & about $-0.17$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+There is no evidence at the 5\% level of a difference between the two methods. This confirms that \textbf{the recursion is set up and solved correctly for the model}; it does not show that the model matches real baseball, since both methods use the same \texttt{p} and \texttt{phi}.
+
+\subsection{PART 8: nine innings (one average batter)}
+Every half-inning starts from (bases empty, 0 outs) with the same probabilities, so the nine innings are independent copies of the same half-inning, and expectations add.
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & Simulation (20,000 games) & Theory \\
+\midrule
+Runs per game & 3.604 (s.e.\ 0.020, $z \approx 0.61$) & $9\,v_{(\eset,0)} = 3.592$ \\
+Plate appearances per game & 39.73 & $27/q = 39.71$ \\
+P(scoreless game) & 0.1185 & $z_0^9 = 0.1181$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Here $z_0 = P(\text{scoreless half-inning}) \approx 0.789$, computed exactly by the same kind of recursion.
+
+\textbf{Run distribution} (per game): 0 runs 0.118, 1 run 0.144, \textbf{2 runs 0.151 (mode)}, 3 runs 0.146, 4 runs 0.124, 5 runs 0.095, 6 runs 0.069, 7 runs 0.052, 8 runs 0.038, 9 runs 0.025, 10 runs 0.014, more than 10 runs 0.025. The distribution is right-skewed, so the mean (3.6) exceeds the mode (2). Here the distribution comes from simulation (the recursion above gives only the mean); win probabilities between two teams need the distribution.
+
+\textbf{Comparison with reality:} 3.59 runs per game is below real MLB scoring (mid-4s per game), because of the simple advancement rules (e.g.\ a runner on second does not score on a single) and the absence of sacrifice flies, errors and stolen bases.
+
+%=====================================================
+\section{Caveats}
+\begin{enumerate}[nosep]
+\item \textbf{The probabilities are practice values.} \texttt{p} is not estimated from data. What matters at this stage is that the method is verified, not the numbers themselves.
+\item \textbf{Advancement rules are simple.} Singles, doubles and triples advance every runner 1, 2 and 3 bases; outs advance no one; no run scores on the third out. No double plays, sacrifice flies, errors, stolen bases or hit-by-pitches. So the model scores fewer runs than real teams.
+\item \textbf{One average batter.} This is why innings are independent and identical, so that ``$\times 9$'' holds. With nine different batters it fails, because the next inning's leadoff batter depends on how the previous inning ended.
+\item \textbf{What ``verified'' means.} Simulation = recursion checks that the code and the mathematics agree with the model. Whether the model matches reality must be checked separately against real scoring data. Failing to reject in a hypothesis test means ``no evidence of a difference'', not proof.
+\item \textbf{Model 1 vs Model 2} (box in Section 4): the recursion is $(I-Q)t = \mathbf{1}$, and the quantity conditioned on is the state.
+\item \textbf{Reproducibility.} The seed is fixed at 1, so the code gives the same numbers every run. PART 8 continues the random-number stream used by PART 7, so changing PART 7 slightly changes PART 8.
+\end{enumerate}
+
+%=====================================================
+\section{Next steps}
+\begin{enumerate}[nosep]
+\item \textbf{Nine different batters:} state $(b, o, k)$ with $k$ the lineup slot of the next batter, $24 \times 9 = 216$ transient states. Work out the theory first, then the code.
+\item \textbf{Real data:} estimate each player's $p(e)$ for 2025 TOR from Retrosheet.
+\item \textbf{Two-team simulation:} win probability from the two teams' run distributions.
+\item \textbf{Model extensions:} advancement rules, sacrifice flies, double plays. Then fix the research question (batting order / value of statistics / win probability).
+\end{enumerate}
+
+\section*{Notation}
+\begin{center}
+\begin{tabular}{@{}lp{11.5cm}@{}}
+\toprule
+Symbol & Meaning \\
+\midrule
+$X_n$ & $n$-th coin toss / plate-appearance outcome \\
+$A_n$ & A's money after $n$ tosses \\
+$\ell$ & total money of both players ($= 20$) \\
+$T$ & number of tosses (plate appearances) until the game (half-inning) ends; a stopping time \\
+$t_x$ & expected value of $T$ starting from $x$ \\
+$h_x$ & probability that A wins starting from $x$ \\
+$g$ & function of the path (one game $\to$ a number) \\
+$q$ & probability that a plate appearance is an out \\
+$b = (b_1,b_2,b_3)$ & base occupancy \\
+$o$ & number of outs \\
+$p(e)$ & probability of outcome $e$ \\
+$\phi(b,o,e)$ & transition rule: new bases, new outs, runs \\
+$\text{runs}(x,e)$ & runs scored on the play when outcome $e$ occurs in state $x$ \\
+$r_x$ & expected runs on the current plate appearance in state $x$ \\
+$v_x$ & expected runs from state $x$ to the end of the half-inning \\
+$W$, $p_{\text{init}}$ & transition matrix, initial distribution \\
+$\pi$ & stationary distribution ($\pi W = \pi$) \\
+$Q$, $R$, $N$ & transient$\to$transient, transient$\to$absorbing, $N = (I-Q)^{-1}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}
